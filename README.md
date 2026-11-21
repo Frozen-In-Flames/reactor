@@ -52,3 +52,18 @@ Single `index.html`. Babylon.js 6.49.0 is loaded pinned from the jsDelivr CDN, s
 Apache License 2.0. See [LICENSE](LICENSE).
 
 Copyright 2026 Aries Hilton / Frozen In Flames.
+
+## Default visualizer for the Frozen In Flames music stack
+
+Reactor is the default visualizer for VariTheory and Kindling exports: any
+fif-smf-1 file (SMF format 1, PPQ 480, conductor track named "Tempo") loads
+through the same parser the tests exercise. Two pieces of the page now live
+as testable modules: `palette.js` (the color function every frame calls)
+and `midi-parse.js` (the MIDI reader). The page loads both and delegates.
+
+Run the tests with `node --test tests/reactor.test.mjs`. The suite holds a
+negative control for the v1.0.0 black-render defect class: in an
+environment where the color lerp returns undefined, the palette function
+must still return the target color it wrote into. Fixtures include a
+VariTheory contract export and the Step 3 proof master file, whose tempo
+map the parser must honor to the measured 47.782 second span.

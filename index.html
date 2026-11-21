@@ -4,6 +4,8 @@
 <title>Reactor: one song, thousands of videos</title>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/babylonjs@6.49.0/babylon.js"></script>
+<script src="palette.js"></script>
+<script src="midi-parse.js"></script>
 <style>
 :root{--bg:#e8e9ee;--ink:#17171f;--mut:#63647a;--ac:#3a3cff;--ln:#c4c6d3}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 'Bricolage Grotesque',system-ui,sans-serif}
@@ -54,20 +56,7 @@ const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.i
 
 /* ---------- audio in: WAV/M4A decode, MIDI parse + synth ---------- */
 function initAudio(){if(AC)return;AC=new AudioContext();an=AC.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=.55;mon=AC.createGain();dest=AC.createMediaStreamDestination();an.connect(mon);mon.connect(AC.destination);an.connect(dest);fd=new Uint8Array(1024);const bw=AC.sampleRate/2048;bands=[...Array(N+1)].map((_,i)=>Math.min(1023,Math.round(30*(16000/30)**(i/N)/bw)))}
-function parseMidi(ab){const d=new DataView(ab),n=d.getUint16(10),div=d.getUint16(12)||480,T=[[0,5e5]],ev=[];let p=8+d.getUint32(4);
- const vl=()=>{let v=0,b;do{b=d.getUint8(p++);v=v<<7|b&127}while(b&128);return v};
- for(let k=0;k<n&&p<d.byteLength;k++){const end=p+8+d.getUint32(p+4);p+=8;let tk=0,run=0;
-  while(p<end){tk+=vl();let s=d.getUint8(p);
-   if(s==255){const ty=d.getUint8(p+1);p+=2;const l=vl();if(ty==81)T.push([tk,d.getUint8(p)<<16|d.getUint8(p+1)<<8|d.getUint8(p+2)]);p+=l;continue}
-   if(s==240||s==247){p++;const l=vl();p+=l;continue}
-   if(s&128){run=s;p++}else s=run;
-   const hi=s>>4,ch=s&15;
-   if(hi==9||hi==8){const nt=d.getUint8(p++),v=d.getUint8(p++);ev.push([tk,ch,nt,hi==9?v:0])}else p+=(hi==12||hi==13)?1:2}
-  p=end}
- T.sort((a,b)=>a[0]-b[0]);const sec=tk=>{let s=0,lt=0,tp=5e5;for(const[t,v]of T){if(t>=tk)break;s+=(t-lt)*tp/div/1e6;lt=t;tp=v}return s+(tk-lt)*tp/div/1e6};
- ev.sort((a,b)=>a[0]-b[0]||a[3]-b[3]);const on={},out=[];
- for(const[t,ch,nt,v]of ev){const k=ch*128+nt;if(v)on[k]=[t,v];else if(on[k]){out.push({s:sec(on[k][0]),e:sec(t),ch,nt,v:on[k][1]});delete on[k]}}
- if(!out.length)throw Error('no notes found in this MIDI file');return out}
+const parseMidi=ReactorMidi.parseMidi;
 function synth(Ns){const sr=44100,dur=Ns.reduce((m,n)=>Math.max(m,n.e),0)+1.5,oc=new OfflineAudioContext(2,Math.ceil(dur*sr),sr),mg=oc.createGain();mg.gain.value=.5;mg.connect(oc.destination);
  const nb=oc.createBuffer(1,sr,sr),nd=nb.getChannelData(0);for(let i=0;i<sr;i++)nd[i]=Math.random()*2-1;
  for(const n of Ns){const g=oc.createGain(),a=n.v/127*.5;g.connect(mg);
@@ -110,7 +99,7 @@ const pp=new BABYLON.DefaultRenderingPipeline('pp',false,sc,[cam]);pp.bloomEnabl
 const PT=new BABYLON.DynamicTexture('pt',64,sc,false),cx=PT.getContext(),gr=cx.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,'#fff');gr.addColorStop(1,'rgba(255,255,255,0)');cx.fillStyle=gr;cx.fillRect(0,0,64,64);PT.hasAlpha=true;PT.update();
 const mat=()=>{const m=new BABYLON.StandardMaterial('m',sc);m.disableLighting=true;m.emissiveColor=new BABYLON.Color3();return m},tc=new BABYLON.Color3(),BGC=new BABYLON.Color3();
 let FLOW=0;
-const pal=x=>{let t=((x%1)+1)%1;if(FLOW==1)t=1-t;else if(FLOW==2)t=t<.5?t*2:2-t*2;if(FLOW==3){const c=P3[1],s=.25+t*1.15;tc.set(c.r*s,c.g*s,c.b*s);return tc}t*=3;const i=t|0;BABYLON.Color3.LerpToRef(P3[i%3],P3[(i+1)%3],t-i,tc);return tc};
+const pal=x=>ReactorPalette.pal(BABYLON.Color3,P3,FLOW,x,tc);
 const L={
  wall:(m,i,h)=>{m.position.set((i-N/2)*.3,0,0);m.scaling.set(.2,.15+h*6,.2)},
  ring:(m,i,h)=>{const a=i/N*6.283+ph*.1,l=.2+h*3.5,r=3+D.size+l/2;m.position.set(Math.cos(a)*r,Math.sin(a)*r,0);m.rotation.z=a;m.scaling.set(l,.14,.14)},
